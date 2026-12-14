@@ -64,6 +64,111 @@ function makeHttpsRequest(url, options, postData) {
   });
 }
 
+const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash"];
+const OPENROUTER_FREE_MODELS = [
+  "google/gemma-4-31b-it:free",
+  "nvidia/nemotron-3-nano-30b-a3b:free",
+];
+
+async function tryGemini(geminiApiKey, message, history) {
+  let geminiContents = [];
+  let geminiSystemInstruction = undefined;
+
+  if (history && Array.isArray(history) && history.length > 0) {
+    geminiContents = history.map((msg) => ({
+      role: msg.role === "assistant" ? "model" : "user",
+      parts: [{ text: msg.text || "" }],
+    }));
+    geminiSystemInstruction = {
+      parts: [{ text: SYSTEM_CONTEXT }],
+    };
+  } else {
+    geminiContents = [
+      {
+        role: "user",
+        parts: [{ text: `${SYSTEM_CONTEXT}\n\nUser asked: "${message}"` }],
+      },
+    ];
+  }
+
+  let lastError = null;
+  for (const modelName of GEMINI_MODELS) {
+    try {
+      const response = await makeHttpsRequest(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiApiKey}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        },
+        {
+          contents: geminiContents,
+          systemInstruction: geminiSystemInstruction,
+        }
+      );
+
+      const data = await response.json();
+      const parts = data.candidates?.[0]?.content?.parts;
+      if (parts && Array.isArray(parts) && parts.length > 0) {
+        const text = parts.map((p) => p.text || "").filter(Boolean).join("\n").trim();
+        if (text) return text;
+      }
+      lastError = new Error(`Invalid Gemini API response (${modelName}): ${JSON.stringify(data)}`);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError || new Error("All Gemini models failed");
+}
+
+async function tryOpenRouter(openrouterApiKey, message, history) {
+  const chatMessages = [{ role: "system", content: SYSTEM_CONTEXT }];
+
+  if (history && Array.isArray(history) && history.length > 0) {
+    history.forEach((msg) => {
+      chatMessages.push({
+        role: msg.role === "assistant" ? "assistant" : "user",
+        content: msg.text || "",
+      });
+    });
+  } else {
+    chatMessages.push({ role: "user", content: message });
+  }
+
+  let lastError = null;
+  for (const modelName of OPENROUTER_FREE_MODELS) {
+    try {
+      const response = await makeHttpsRequest(
+        "https://openrouter.ai/api/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${openrouterApiKey}`,
+            "HTTP-Referer": "https://prem-portfolio.netlify.app",
+            "X-Title": "Siva Premchand Portfolio",
+          },
+        },
+        {
+          model: modelName,
+          messages: chatMessages,
+        }
+      );
+
+      const data = await response.json();
+      const text = data.choices?.[0]?.message?.content;
+      if (text) return text;
+      lastError = new Error(`Invalid OpenRouter API response (${modelName}): ${JSON.stringify(data)}`);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError || new Error("All OpenRouter models failed");
+}
+
 exports.handler = async function (event, context) {
   // Allow OPTIONS pre-flight request for CORS
   if (event.httpMethod === "OPTIONS") {
@@ -109,104 +214,28 @@ exports.handler = async function (event, context) {
     }
 
     let reply = "";
+    let lastError = null;
 
-    if (openrouterApiKey) {
-      // Format chat history for OpenRouter
-      const chatMessages = [
-        {
-          role: "system",
-          content: SYSTEM_CONTEXT
-        }
-      ];
-
-      if (history && Array.isArray(history) && history.length > 0) {
-        history.forEach(msg => {
-          chatMessages.push({
-            role: msg.role === "assistant" ? "assistant" : "user",
-            content: msg.text || ""
-          });
-        });
-      } else {
-        chatMessages.push({
-          role: "user",
-          content: message
-        });
+    if (geminiApiKey) {
+      try {
+        reply = await tryGemini(geminiApiKey, message, history);
+      } catch (err) {
+        console.warn("Gemini provider failed, falling back if available:", err.message);
+        lastError = err;
       }
+    }
 
-      // Call OpenRouter API with gpt-oss-20b:free via native HTTPS helper
-      const response = await makeHttpsRequest(
-        "https://openrouter.ai/api/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${openrouterApiKey}`,
-            "HTTP-Referer": "https://prem-portfolio.netlify.app",
-            "X-Title": "Siva Premchand Portfolio"
-          }
-        },
-        {
-          model: "openai/gpt-oss-20b:free",
-          messages: chatMessages
-        }
-      );
-
-      const data = await response.json();
-      if (data.choices && data.choices[0]?.message?.content) {
-        reply = data.choices[0].message.content;
-      } else {
-        throw new Error("Invalid OpenRouter API response: " + JSON.stringify(data));
+    if (!reply && openrouterApiKey) {
+      try {
+        reply = await tryOpenRouter(openrouterApiKey, message, history);
+      } catch (err) {
+        console.warn("OpenRouter provider failed:", err.message);
+        lastError = err;
       }
-    } else {
-      // Format chat history for Gemini
-      let geminiContents = [];
-      let geminiSystemInstruction = undefined;
+    }
 
-      if (history && Array.isArray(history) && history.length > 0) {
-        geminiContents = history.map(msg => ({
-          role: msg.role === "assistant" ? "model" : "user",
-          parts: [{ text: msg.text || "" }]
-        }));
-        geminiSystemInstruction = {
-          parts: [{ text: SYSTEM_CONTEXT }]
-        };
-      } else {
-        geminiContents = [
-          {
-            role: "user",
-            parts: [
-              {
-                text: `${SYSTEM_CONTEXT}\n\nUser asked: "${message}"`,
-              },
-            ],
-          },
-        ];
-      }
-
-      // Call official Gemini API via native HTTPS helper (fast gemini-2.0-flash model)
-      const response = await makeHttpsRequest(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          }
-        },
-        {
-          contents: geminiContents,
-          systemInstruction: geminiSystemInstruction
-        }
-      );
-
-      const data = await response.json();
-      const parts = data.candidates?.[0]?.content?.parts;
-      if (parts && Array.isArray(parts) && parts.length > 0) {
-        reply = parts.map((p) => p.text || "").filter(Boolean).join("\n").trim();
-      }
-      
-      if (!reply) {
-        throw new Error("Invalid Gemini API response: " + JSON.stringify(data));
-      }
+    if (!reply) {
+      throw lastError || new Error("All configured AI providers failed.");
     }
 
     return {

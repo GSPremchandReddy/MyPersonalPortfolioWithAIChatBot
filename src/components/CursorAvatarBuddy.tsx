@@ -436,30 +436,6 @@ export default function CursorAvatarBuddy() {
             setIsHovered(false);
           }}
         >
-          {/* Direct Dismiss button on character (frozen while hovering on desktop, always tappable on mobile) */}
-          <AnimatePresence>
-            {(isHovered || isMobileView) && (
-              <motion.button
-                type="button"
-                data-avatar-control="true"
-                data-testid="mini-prem-inline-close"
-                initial={{ opacity: 0, scale: 0.7 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.7 }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onTouchStart={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  dismissAvatar();
-                }}
-                aria-label="Hide 3D character"
-                className="absolute -top-1.5 -right-1.5 z-30 w-5 h-5 rounded-full bg-slate-900/90 text-slate-300 hover:text-white border border-white/20 flex items-center justify-center shadow cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </motion.button>
-            )}
-          </AnimatePresence>
-
         {/* Orbiting 3D Particles */}
         <span
           aria-hidden="true"

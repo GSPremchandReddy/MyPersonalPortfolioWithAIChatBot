@@ -61,6 +61,7 @@ export default function CursorAvatarBuddy() {
   const actionTimerRef = useRef<NodeJS.Timeout | null>(null);
   const idleCooldownRef = useRef<number>(0);
   const smoothTiltRef = useRef({ rx: 0, ry: 0, rz: 0 });
+  const isHoveredRef = useRef(false);
 
   const triggerAction = (forced?: (typeof ACTION_POOL)[number]) => {
     const pick = forced || ACTION_POOL[Math.floor(Math.random() * ACTION_POOL.length)];
@@ -126,8 +127,8 @@ export default function CursorAvatarBuddy() {
 
     const b0 = getBounds();
     setIsMobileView(b0.isMobile);
-    const startX = b0.minX + 10;
-    const startY = b0.maxY - 8;
+    const startX = b0.isMobile ? 54 : 84;
+    const startY = b0.maxY - (b0.isMobile ? 64 : 74);
     posRef.current = { x: startX, y: startY };
     targetRef.current = { x: startX, y: startY };
     cursorRef.current = { x: startX + 70, y: startY - 60 };
@@ -139,6 +140,8 @@ export default function CursorAvatarBuddy() {
     const updatePointer = (clientX: number, clientY: number) => {
       const b = getBounds();
       cursorRef.current = { x: clientX, y: clientY };
+      // Freeze movement while pointer is directly hovering Mini Prem so clicking him or his close button is effortless
+      if (isHoveredRef.current) return;
       const offsetX = b.isMobile
         ? clientX > b.vw * 0.65
           ? -44
@@ -150,21 +153,32 @@ export default function CursorAvatarBuddy() {
       targetRef.current = clampTarget(clientX + offsetX, clientY + offsetY);
     };
 
-    const handleMouseMove = (e: MouseEvent) => updatePointer(e.clientX, e.clientY);
+    const shouldIgnoreControlTarget = (target: EventTarget | null) => {
+      return target instanceof Element && Boolean(target.closest("[data-avatar-control='true']"));
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (shouldIgnoreControlTarget(e.target)) return;
+      updatePointer(e.clientX, e.clientY);
+    };
     const handlePointerDown = (e: PointerEvent) => {
+      if (shouldIgnoreControlTarget(e.target)) return;
       if (e.pointerType !== "mouse") {
         updatePointer(e.clientX, e.clientY);
       }
     };
     const handlePointerMove = (e: PointerEvent) => {
+      if (shouldIgnoreControlTarget(e.target)) return;
       if (e.pointerType !== "mouse") {
         updatePointer(e.clientX, e.clientY);
       }
     };
     const handleTouchStart = (e: TouchEvent) => {
+      if (shouldIgnoreControlTarget(e.target)) return;
       if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
     };
     const handleTouchMove = (e: TouchEvent) => {
+      if (shouldIgnoreControlTarget(e.target)) return;
       if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
     };
     const handleResize = () => {
@@ -322,14 +336,26 @@ export default function CursorAvatarBuddy() {
     return (
       <button
         type="button"
-        onClick={() => setDismissed(false)}
-        className="fixed bottom-5 left-4 sm:left-5 z-40 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-panel border border-violet-500/30 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-lg hover:scale-105 transition-transform cursor-pointer"
+        data-avatar-control="true"
+        data-testid="mini-prem-toggle"
+        onClick={() => {
+          isHoveredRef.current = false;
+          setIsHovered(false);
+          setDismissed(false);
+        }}
+        className="fixed bottom-4 left-4 sm:bottom-5 sm:left-5 z-40 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-panel border border-violet-500/30 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-lg hover:scale-105 transition-transform cursor-pointer"
       >
         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-        3D Mini Prem
+        Show 3D Prem
       </button>
     );
   }
+
+  const dismissAvatar = () => {
+    isHoveredRef.current = false;
+    setIsHovered(false);
+    setDismissed(true);
+  };
 
   const isShowingBack = randomAction === "flip" && flipAngle > 90 && flipAngle < 270;
   const isJumping = randomAction === "jump" || randomAction === "flip";
@@ -353,57 +379,63 @@ export default function CursorAvatarBuddy() {
   const orb2Z = Math.sin(orbitAngle + Math.PI);
 
   return (
-    <div
-      data-testid="mini-prem-buddy"
-      style={{
-        transform: `translate3d(${pos.x - (isMobileView ? 32 : 56)}px, ${pos.y - (isMobileView ? 84 : 134)}px, 0) scale(${depthScale})`,
-        transformOrigin: "bottom center",
-      }}
-      className="fixed top-0 left-0 z-40 flex flex-col items-center pointer-events-none select-none will-change-transform"
-    >
-      {/* Speech Bubble */}
-      <AnimatePresence mode="wait">
-        {(isHovered || showBubble) && (
-          <motion.div
-            key={caption}
-            initial={{ opacity: 0, y: 6, scale: 0.92 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.92 }}
-            transition={{ duration: 0.22 }}
-            className="mb-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl glass-panel border border-violet-500/30 text-[9px] sm:text-[11px] font-bold text-slate-800 dark:text-slate-100 shadow-lg whitespace-nowrap"
-          >
-            {caption}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Interactive 3D Perspective Stage */}
-      <div
-        style={{ perspective: 480, transformStyle: "preserve-3d" }}
-        className="relative pointer-events-auto flex flex-col items-center"
-        onMouseEnter={() => {
-          setIsHovered(true);
-          if (modeRef.current === "idle") triggerAction(ACTION_POOL[0]);
+    <>
+      {/* Stationary quick-close pill (desktop + mobile) so you never have to chase him to close */}
+      <button
+        type="button"
+        data-avatar-control="true"
+        data-testid="mini-prem-close-pill"
+        onClick={(e) => {
+          e.stopPropagation();
+          dismissAvatar();
         }}
-        onMouseLeave={() => setIsHovered(false)}
+        aria-label="Hide 3D Mini Prem"
+        title="Quickly hide 3D Mini Prem"
+        className="fixed bottom-4 left-4 sm:bottom-5 sm:left-5 z-[45] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full glass-panel border border-violet-500/30 hover:border-rose-400/50 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
       >
-        {/* Dismiss button */}
-        <AnimatePresence>
-          {isHovered && (
-            <motion.button
-              type="button"
-              initial={{ opacity: 0, scale: 0.7 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.7 }}
-              onClick={() => setDismissed(true)}
-              aria-label="Hide 3D character"
-              className="absolute -top-1 -right-1 z-30 w-5 h-5 rounded-full bg-slate-900/90 text-slate-300 hover:text-white border border-white/15 flex items-center justify-center shadow cursor-pointer"
+        <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+        <span>Mini Prem</span>
+        <X className="w-3.5 h-3.5 text-slate-400 hover:text-rose-400" />
+      </button>
+
+      <div
+        data-testid="mini-prem-buddy"
+        style={{
+          transform: `translate3d(${pos.x - (isMobileView ? 32 : 56)}px, ${pos.y - (isMobileView ? 84 : 134)}px, 0) scale(${depthScale})`,
+          transformOrigin: "bottom center",
+        }}
+        className="fixed top-0 left-0 z-40 flex flex-col items-center pointer-events-none select-none will-change-transform"
+      >
+        {/* Speech Bubble */}
+        <AnimatePresence mode="wait">
+          {(isHovered || showBubble) && (
+            <motion.div
+              key={caption}
+              initial={{ opacity: 0, y: 6, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 4, scale: 0.92 }}
+              transition={{ duration: 0.22 }}
+              className="mb-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl glass-panel border border-violet-500/30 text-[9px] sm:text-[11px] font-bold text-slate-800 dark:text-slate-100 shadow-lg whitespace-nowrap"
             >
-              <X className="w-3 h-3" />
-            </motion.button>
+              {caption}
+            </motion.div>
           )}
         </AnimatePresence>
 
+        {/* Interactive 3D Perspective Stage */}
+        <div
+          style={{ perspective: 480, transformStyle: "preserve-3d" }}
+          className="relative pointer-events-auto flex flex-col items-center"
+          onMouseEnter={() => {
+            isHoveredRef.current = true;
+            setIsHovered(true);
+            if (modeRef.current === "idle") triggerAction(ACTION_POOL[0]);
+          }}
+          onMouseLeave={() => {
+            isHoveredRef.current = false;
+            setIsHovered(false);
+          }}
+        >
         {/* Orbiting 3D Particles */}
         <span
           aria-hidden="true"
@@ -530,5 +562,6 @@ export default function CursorAvatarBuddy() {
         </div>
       </div>
     </div>
+    </>
   );
 }

@@ -64,10 +64,16 @@ function makeHttpsRequest(url, options, postData) {
   });
 }
 
-const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash"];
+const GEMINI_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite",
+];
 const OPENROUTER_FREE_MODELS = [
+  "openrouter/free",
+  "nvidia/nemotron-3.5-lightning:free",
   "google/gemma-4-31b-it:free",
-  "nvidia/nemotron-3-nano-30b-a3b:free",
 ];
 
 async function tryGemini(geminiApiKey, message, history) {

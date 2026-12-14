@@ -17,21 +17,23 @@ const POSE_URLS = [
 
 const ACTION_POOL: { type: RandomAction; text: string; duration: number }[] = [
   { type: "wave", text: "Hey there! 👋", duration: 2400 },
-  { type: "flip", text: "360° 3D Turn! ✨", duration: 1200 },
-  { type: "jump", text: "Let's build! 🚀", duration: 1150 },
+  { type: "flip", text: "360° 3D Turn! ✨", duration: 1300 },
+  { type: "jump", text: "Let's build! 🚀", duration: 1200 },
   { type: "code", text: "Coding LWC & Apex ⚡", duration: 2600 },
   { type: "curious", text: "Exploring my work? ☁️", duration: 2200 },
 ];
 
 /**
- * Pixar-style 3D Mini-Prem companion using 5 pre-keyed multi-angle 3D poses
- * (idle, wave, run, jump, back) for true 360° 3D turnaround, 2D screen chasing,
- * 3D floor pedestal ring, and orbiting depth particles.
+ * Interactive 3D-perspective Mini-Prem companion using the 5 multi-angle character images.
+ * Features depth scaling (smaller higher on screen, larger closer to bottom),
+ * 3D layered extrusion depth, smooth 3D yaw/pitch banking during 2D travel,
+ * 360° turnaround with back view, and orbiting 3D depth rings/particles.
  */
 export default function CursorAvatarBuddy() {
   const [mounted, setMounted] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [pos, setPos] = useState({ x: 96, y: 520 });
+  const [depthScale, setDepthScale] = useState(1);
   const [facing, setFacing] = useState<1 | -1>(1);
   const [mode, setMode] = useState<LocomotionMode>("idle");
   const [randomAction, setRandomAction] = useState<RandomAction>("wave");
@@ -41,9 +43,10 @@ export default function CursorAvatarBuddy() {
 
   const [strideBob, setStrideBob] = useState(0);
   const [walkStepFrame, setWalkStepFrame] = useState<0 | 1>(0);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, rz: 0 });
   const [flipAngle, setFlipAngle] = useState(0);
   const [jumpLift, setJumpLift] = useState(0);
+  const [jumpScale, setJumpScale] = useState(1);
   const [orbitAngle, setOrbitAngle] = useState(0);
 
   const posRef = useRef({ x: 96, y: 520 });
@@ -53,6 +56,7 @@ export default function CursorAvatarBuddy() {
   const actionStartRef = useRef<number>(0);
   const actionTimerRef = useRef<NodeJS.Timeout | null>(null);
   const idleCooldownRef = useRef<number>(0);
+  const smoothTiltRef = useRef({ rx: 0, ry: 0, rz: 0 });
 
   const triggerAction = (forced?: (typeof ACTION_POOL)[number]) => {
     const pick = forced || ACTION_POOL[Math.floor(Math.random() * ACTION_POOL.length)];
@@ -68,13 +72,13 @@ export default function CursorAvatarBuddy() {
       setRandomAction("none");
       setFlipAngle(0);
       setJumpLift(0);
+      setJumpScale(1);
       if (modeRef.current === "idle") setShowBubble(false);
     }, pick.duration);
   };
 
   useEffect(() => {
     setMounted(true);
-    // Preload all 5 multi-angle 3D poses so swaps are instant
     POSE_URLS.forEach((src) => {
       const img = new Image();
       img.src = src;
@@ -88,13 +92,20 @@ export default function CursorAvatarBuddy() {
     if (hasTouch || prefersReduced) return;
 
     const clampX = (x: number) => Math.max(76, Math.min(window.innerWidth - 135, x));
-    const clampY = (y: number) => Math.max(160, Math.min(window.innerHeight - 18, y));
+    const clampY = (y: number) => Math.max(165, Math.min(window.innerHeight - 18, y));
+
+    const computeDepthScale = (y: number) => {
+      const vh = Math.max(400, window.innerHeight || 800);
+      const t = Math.max(0, Math.min(1, (y - 165) / (vh - 183)));
+      return 0.78 + t * 0.3; // farther (smaller) at top, closer (larger) at bottom
+    };
 
     const startX = 96;
     const startY = clampY(window.innerHeight - 24);
     posRef.current = { x: startX, y: startY };
     targetRef.current = { x: startX, y: startY };
     setPos({ x: startX, y: startY });
+    setDepthScale(computeDepthScale(startY));
 
     triggerAction(ACTION_POOL[0]);
 
@@ -117,7 +128,7 @@ export default function CursorAvatarBuddy() {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      setOrbitAngle((a) => (a + dt * 1.9) % (Math.PI * 2));
+      setOrbitAngle((a) => (a + dt * 2.1) % (Math.PI * 2));
 
       const dx = targetRef.current.x - posRef.current.x;
       const dy = targetRef.current.y - posRef.current.y;
@@ -127,10 +138,10 @@ export default function CursorAvatarBuddy() {
       let speed = 0;
       if (dist > 175) {
         nextMode = "run";
-        speed = 310;
+        speed = 315;
       } else if (dist > 28) {
         nextMode = "walk";
-        speed = 140;
+        speed = 145;
       }
 
       if (nextMode !== modeRef.current) {
@@ -144,6 +155,10 @@ export default function CursorAvatarBuddy() {
         }
       }
 
+      let targetRx = 0;
+      let targetRy = 0;
+      let targetRz = 0;
+
       if (nextMode !== "idle" && dist > 0.001) {
         const ux = dx / dist;
         const uy = dy / dist;
@@ -152,37 +167,59 @@ export default function CursorAvatarBuddy() {
         posRef.current.x += ux * step;
         posRef.current.y += uy * step;
         setPos({ x: posRef.current.x, y: posRef.current.y });
+        setDepthScale(computeDepthScale(posRef.current.y));
 
         if (Math.abs(dx) > 6) {
           setFacing(dx >= 0 ? 1 : -1);
         }
 
         stride += dt * (nextMode === "run" ? 16 : 9);
-        setStrideBob(Math.abs(Math.sin(stride)) * (nextMode === "run" ? -8 : -4));
+        setStrideBob(Math.abs(Math.sin(stride)) * (nextMode === "run" ? -9 : -4.5));
         setWalkStepFrame(Math.sin(stride) >= 0 ? 1 : 0);
+
+        // True 3D banking/pitching into horizontal, vertical, and diagonal movement
+        targetRy = ux * (nextMode === "run" ? 26 : 18);
+        targetRx = (nextMode === "run" ? 12 : 6) + uy * 10;
+        targetRz = ux * (nextMode === "run" ? 7 : 3.5);
 
         if (actionRef.current !== "none") {
           actionRef.current = "none";
           setRandomAction("none");
           setFlipAngle(0);
           setJumpLift(0);
+          setJumpScale(1);
         }
         idleCooldownRef.current = now + 1300;
       } else {
         setStrideBob(0);
 
         if (actionRef.current === "flip") {
-          const p = Math.min(1, (now - actionStartRef.current) / 1100);
+          const p = Math.min(1, (now - actionStartRef.current) / 1200);
           setFlipAngle(p * 360);
-          setJumpLift(Math.sin(p * Math.PI) * -28);
+          const arc = Math.sin(p * Math.PI);
+          setJumpLift(arc * -32);
+          setJumpScale(1 + arc * 0.14);
         } else if (actionRef.current === "jump") {
-          const p = Math.min(1, (now - actionStartRef.current) / 1050);
+          const p = Math.min(1, (now - actionStartRef.current) / 1100);
           setFlipAngle(0);
-          setJumpLift(Math.sin(p * Math.PI) * -36);
+          const arc = Math.sin(p * Math.PI);
+          setJumpLift(arc * -40);
+          setJumpScale(1 + arc * 0.18);
         } else {
           setFlipAngle(0);
           setJumpLift(0);
+          setJumpScale(1);
         }
+
+        // Lively idle 3D figure-8 float + cursor look tilt
+        const normX = Math.max(-1, Math.min(1, dx / 260));
+        const normY = Math.max(-1, Math.min(1, dy / 260));
+        const swayY = Math.sin(now * 0.0022) * 8;
+        const swayX = Math.cos(now * 0.0017) * 4;
+
+        targetRy = normX * 24 + swayY;
+        targetRx = -normY * 16 + swayX;
+        targetRz = actionRef.current === "curious" ? 7 : Math.sin(now * 0.0018) * 1.5;
 
         if (actionRef.current === "none" && now > idleCooldownRef.current) {
           idleCooldownRef.current = now + 4500 + Math.random() * 2400;
@@ -190,9 +227,12 @@ export default function CursorAvatarBuddy() {
         }
       }
 
-      const normX = Math.max(-1, Math.min(1, dx / 280));
-      const normY = Math.max(-1, Math.min(1, dy / 280));
-      setTilt({ rx: -normY * 12, ry: normX * 18 });
+      // Smooth 3D spring-like damping
+      const lerp = Math.min(1, dt * 10);
+      smoothTiltRef.current.rx += (targetRx - smoothTiltRef.current.rx) * lerp;
+      smoothTiltRef.current.ry += (targetRy - smoothTiltRef.current.ry) * lerp;
+      smoothTiltRef.current.rz += (targetRz - smoothTiltRef.current.rz) * lerp;
+      setTilt({ ...smoothTiltRef.current });
 
       rafId = requestAnimationFrame(animate);
     };
@@ -237,15 +277,18 @@ export default function CursorAvatarBuddy() {
     activePoseSrc = "/assets/images/avatar-wave.png";
   }
 
-  // Orbiting 3D particles (pass behind z=0 and in front z=20)
-  const orb1X = Math.cos(orbitAngle) * 52;
+  // Orbiting 3D particles & mini diamond (pass in front z>0 and behind z<0)
+  const orb1X = Math.cos(orbitAngle) * 56;
   const orb1Z = Math.sin(orbitAngle);
-  const orb2X = Math.cos(orbitAngle + Math.PI) * 52;
+  const orb2X = Math.cos(orbitAngle + Math.PI) * 56;
   const orb2Z = Math.sin(orbitAngle + Math.PI);
 
   return (
     <div
-      style={{ transform: `translate3d(${pos.x - 68}px, ${pos.y - 154}px, 0)` }}
+      style={{
+        transform: `translate3d(${pos.x - 68}px, ${pos.y - 156}px, 0) scale(${depthScale})`,
+        transformOrigin: "bottom center",
+      }}
       className="fixed top-0 left-0 z-30 hidden md:flex flex-col items-center pointer-events-none select-none will-change-transform"
     >
       {/* Speech Bubble */}
@@ -264,9 +307,9 @@ export default function CursorAvatarBuddy() {
         )}
       </AnimatePresence>
 
-      {/* Interactive 3D Stage */}
+      {/* Interactive 3D Perspective Stage */}
       <div
-        style={{ perspective: 750 }}
+        style={{ perspective: 620, transformStyle: "preserve-3d" }}
         className="relative pointer-events-auto flex flex-col items-center"
         onMouseEnter={() => {
           setIsHovered(true);
@@ -291,24 +334,24 @@ export default function CursorAvatarBuddy() {
           )}
         </AnimatePresence>
 
-        {/* Orbiting 3D Particles (front/back z-index sorting for real 3D depth) */}
+        {/* Orbiting 3D Particles (front/back depth sorting) */}
         <span
           aria-hidden="true"
           style={{
-            transform: `translate3d(${orb1X}px, ${70 + Math.sin(orbitAngle * 2) * 8}px, 0) scale(${0.85 + orb1Z * 0.25})`,
+            transform: `translate3d(${orb1X}px, ${72 + Math.sin(orbitAngle * 2) * 10}px, ${orb1Z * 28}px) scale(${0.8 + orb1Z * 0.3})`,
             zIndex: orb1Z >= 0 ? 25 : 5,
             opacity: 0.55 + orb1Z * 0.35,
           }}
-          className="absolute w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee] pointer-events-none"
+          className="absolute w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_12px_#22d3ee] pointer-events-none"
         />
         <span
           aria-hidden="true"
           style={{
-            transform: `translate3d(${orb2X}px, ${84 + Math.cos(orbitAngle * 2) * 8}px, 0) scale(${0.85 + orb2Z * 0.25})`,
+            transform: `translate3d(${orb2X}px, ${86 + Math.cos(orbitAngle * 2) * 10}px, ${orb2Z * 28}px) scale(${0.8 + orb2Z * 0.3})`,
             zIndex: orb2Z >= 0 ? 25 : 5,
             opacity: 0.55 + orb2Z * 0.35,
           }}
-          className="absolute w-2 h-2 rounded-full bg-violet-500 shadow-[0_0_10px_#8b5cf6] pointer-events-none"
+          className="absolute w-2.5 h-2.5 rounded-full bg-violet-500 shadow-[0_0_12px_#8b5cf6] pointer-events-none"
         />
 
         {/* Floating Hologram Code Badge during "code" action */}
@@ -316,10 +359,11 @@ export default function CursorAvatarBuddy() {
           {randomAction === "code" && (
             <motion.div
               initial={{ opacity: 0, scale: 0.7, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: [0, -4, 0] }}
+              animate={{ opacity: 1, scale: 1, y: [0, -5, 0] }}
               exit={{ opacity: 0, scale: 0.7 }}
-              transition={{ duration: 0.4 }}
-              className="absolute -right-10 top-10 z-30 px-2 py-1 rounded-lg bg-slate-950/90 border border-cyan-400/50 text-[9px] font-mono font-bold text-cyan-300 shadow-lg shadow-cyan-500/20"
+              transition={{ duration: 0.45 }}
+              style={{ transform: "translateZ(36px)" }}
+              className="absolute -right-10 top-10 z-30 px-2.5 py-1 rounded-lg bg-slate-950/90 border border-cyan-400/60 text-[9px] font-mono font-bold text-cyan-300 shadow-lg shadow-cyan-500/25"
             >
               &lt;LWC /&gt;
             </motion.div>
@@ -342,7 +386,7 @@ export default function CursorAvatarBuddy() {
           </div>
         )}
 
-        {/* 3D Character Button */}
+        {/* True 3D Extruded Character Assembly */}
         <button
           type="button"
           onClick={() => triggerAction()}
@@ -351,33 +395,43 @@ export default function CursorAvatarBuddy() {
           style={{
             transformStyle: "preserve-3d",
             transform:
-              mode !== "idle"
-                ? `translate3d(0, ${strideBob}px, 0) scaleX(${facing}) rotate(${mode === "run" ? 7 : 3}deg)`
-                : randomAction === "flip"
-                ? `translate3d(0, ${jumpLift}px, 0) rotateY(${flipAngle}deg) scaleX(${isShowingBack ? -1 : 1})`
+              randomAction === "flip"
+                ? `translate3d(0, ${jumpLift}px, 24px) rotateY(${flipAngle}deg) scale(${jumpScale}) scaleX(${isShowingBack ? -1 : 1})`
                 : randomAction === "jump"
-                ? `translate3d(0, ${jumpLift}px, 0) scale(1.06)`
-                : `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotate(${randomAction === "curious" ? 6 : 0}deg)`,
-            transition: mode !== "idle" || randomAction === "flip" || randomAction === "jump" ? "none" : "transform 0.16s ease-out",
+                ? `translate3d(0, ${jumpLift}px, 28px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${jumpScale})`
+                : mode !== "idle"
+                ? `translate3d(0, ${strideBob}px, 12px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg) scaleX(${facing})`
+                : `translate3d(0, ${Math.sin(orbitAngle) * -2.5}px, 10px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg)`,
           }}
           className="relative z-10 w-32 h-36 flex items-end justify-center cursor-pointer focus:outline-none"
         >
+          {/* Back Extrusion Rim Layer (gives physical 3D thickness when rotating) */}
+          <img
+            src={activePoseSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            style={{ transform: "translateZ(-6px)", filter: "brightness(0.28) drop-shadow(0 0 4px rgba(139,92,246,0.45))" }}
+            className="absolute bottom-0 max-h-36 w-auto object-contain opacity-75 pointer-events-none"
+          />
+          {/* Main Sharp Front 3D Character */}
           <img
             src={activePoseSrc}
             alt="3D Mini Prem Avatar"
             draggable={false}
-            className="max-h-36 w-auto object-contain drop-shadow-[0_12px_18px_rgba(0,0,0,0.42)] pointer-events-none"
+            style={{ transform: "translateZ(4px)" }}
+            className="relative max-h-36 w-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)] pointer-events-none"
           />
         </button>
 
-        {/* 3D Holographic Floor Pedestal Ring + Ground Shadow */}
+        {/* 3D Perspective Floor Pedestal Ring + Ground Shadow */}
         <div className="relative flex items-center justify-center -mt-2 pointer-events-none">
           <div
-            style={{ transform: "rotateX(72deg)" }}
-            className="w-20 h-20 rounded-full border-2 border-cyan-400/35 shadow-[0_0_16px_rgba(34,211,238,0.25)] -my-8"
+            style={{ transform: `rotateX(74deg) rotateZ(${orbitAngle * 25}deg)` }}
+            className="w-22 h-22 rounded-full border-2 border-dashed border-cyan-400/45 shadow-[0_0_18px_rgba(34,211,238,0.28)] -my-9"
           />
           <div
-            className={`absolute w-14 h-2.5 rounded-full bg-black/45 blur-[3px] transition-all duration-200 ${
+            className={`absolute w-14 h-2.5 rounded-full bg-black/50 blur-[3px] transition-all duration-200 ${
               isJumping ? "scale-50 opacity-20" : "scale-100 opacity-45"
             }`}
           />

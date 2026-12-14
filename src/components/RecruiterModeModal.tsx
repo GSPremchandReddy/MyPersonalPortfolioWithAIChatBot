@@ -773,16 +773,16 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
                           Official Resume Available
                         </h4>
                         <p className="text-xs text-slate-300 mt-1">
-                          Download a copy of Siva Premchand Reddy&apos;s resume (.DOCX format) for offline review.
+                          Download a copy of Siva Premchand Reddy&apos;s resume (.PDF format) for offline review.
                         </p>
                       </div>
                       <a
-                        href="/assets/documents/PremchandReddy-G-Resume-May-2026.docx"
-                        download="Siva_Premchand_Reddy_Resume.docx"
+                        href="/assets/documents/Siva_Premchand_Reddy_Resume.pdf"
+                        download="Siva_Premchand_Reddy_Resume.pdf"
                         className="px-5 py-3 rounded-full text-xs font-bold bg-gradient-to-r from-violet-600 to-cyan-500 hover:from-violet-500 hover:to-cyan-400 text-white shadow-lg shadow-violet-500/20 flex items-center gap-2 whitespace-nowrap cursor-pointer"
                       >
                         <Download className="w-4 h-4" />
-                        Download Resume (.DOCX)
+                        Download Resume (.PDF)
                       </a>
                     </div>
 

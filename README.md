@@ -12,7 +12,7 @@ This application is built with **Next.js 16 (App Router)**, **Tailwind CSS v4**,
 - 🏎️ **Fluid Animations**: Typewriter effects, floating indicator badges, vertical experience timelines, and viewport-revealed skill trackers.
 - 📐 **3D Depth Interactions**: Custom-dampened 3D tilt effects on project cards tracking mouse position.
 - ✍️ **Blog Engine**: Pre-rendered local Markdown (`.md`) blogging platform with title search, category tabs, and tag sub-filters.
-- 📝 **Web Resume Preview**: Clean, interactive web-rendered sheets displaying certifications, skills, and histories, alongside direct Word Document (`.docx`) resume downloads.
+- 📝 **Web Resume Preview**: Clean, interactive web-rendered sheets displaying certifications, skills, and histories, alongside direct PDF (`.pdf`) resume downloads.
 - 📬 **Validated Contacts**: Client-side contact forms with instant focus states, direct links to LinkedIn/Instagram, and a colorful success `canvas-confetti` explosion.
 - 📱 **Installable PWA**: Responsive layout (mobile-first), manifest registration, and offline service worker caching support.
 - 🚀 **Netlify Setup**: Redirection plugins and build options structured out of the box.
@@ -26,7 +26,7 @@ This application is built with **Next.js 16 (App Router)**, **Tailwind CSS v4**,
 ├── public/
 │   ├── assets/
 │   │   ├── images/         # Photos (1000493349.webp, etc.)
-│   │   └── documents/      # Resume (PremchandReddy-G-Resume-May-2026.docx)
+│   │   └── documents/      # Resume (Siva_Premchand_Reddy_Resume.pdf)
 │   ├── favicon.ico
 │   ├── manifest.json       # PWA Manifest
 │   └── sw.js               # Service Worker for offline support

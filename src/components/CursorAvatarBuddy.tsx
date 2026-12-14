@@ -25,17 +25,16 @@ const ACTION_POOL: { type: RandomAction; text: string; duration: number }[] = [
 ];
 
 /**
- * Interactive 3D-perspective Mini-Prem companion for BOTH desktop & mobile.
+ * Interactive 3D-perspective Mini-Prem companion for ALL desktop & mobile browsers.
  * Uses the 5 multi-angle character images with:
- * - Mouse + touch tracking (horizontal, vertical & diagonal)
- * - 3D depth scaling (smaller higher on screen, larger closer to bottom)
- * - True 3D multi-layer extrusion thickness + dynamic light sheen
- * - 360° 3D turnaround spin (showing avatar-back.png) & orbiting 3D stage ring
+ * - Universal mouse + touch tracking (horizontal, vertical & diagonal)
+ * - Compact mobile sizing & Chrome/Safari visualViewport-safe bounds
+ * - 3D depth scaling, multi-layer extrusion thickness & 360° turnaround spin
  */
 export default function CursorAvatarBuddy() {
   const [mounted, setMounted] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [pos, setPos] = useState({ x: 56, y: 520 });
+  const [pos, setPos] = useState({ x: 52, y: 420 });
   const [isMobileView, setIsMobileView] = useState(false);
   const [depthScale, setDepthScale] = useState(1);
   const [facing, setFacing] = useState<1 | -1>(1);
@@ -53,9 +52,9 @@ export default function CursorAvatarBuddy() {
   const [jumpScale, setJumpScale] = useState(1);
   const [orbitAngle, setOrbitAngle] = useState(0);
 
-  const posRef = useRef({ x: 64, y: 520 });
-  const targetRef = useRef({ x: 64, y: 520 });
-  const cursorRef = useRef({ x: 140, y: 450 });
+  const posRef = useRef({ x: 52, y: 420 });
+  const targetRef = useRef({ x: 52, y: 420 });
+  const cursorRef = useRef({ x: 140, y: 380 });
   const modeRef = useRef<LocomotionMode>("idle");
   const actionRef = useRef<RandomAction>("wave");
   const actionStartRef = useRef<number>(0);
@@ -92,22 +91,21 @@ export default function CursorAvatarBuddy() {
 
   useEffect(() => {
     if (!mounted || dismissed) return;
-    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReduced) return;
 
     const getBounds = () => {
-      const vw = window.innerWidth || 375;
-      const vh = window.innerHeight || 700;
-      const isMobile = vw < 640;
-      setIsMobileView(isMobile);
+      const vw = document.documentElement.clientWidth || window.innerWidth || 375;
+      const winH = window.innerHeight || document.documentElement.clientHeight || 667;
+      const visH = window.visualViewport?.height || winH;
+      const vh = Math.min(winH, visH);
+      const isMobile = vw < 768;
       return {
         vw,
         vh,
         isMobile,
-        minX: isMobile ? 42 : 72,
-        maxX: isMobile ? vw - 52 : vw - 135,
+        minX: isMobile ? 38 : 72,
+        maxX: isMobile ? Math.max(46, vw - 46) : Math.max(120, vw - 135),
         minY: isMobile ? 105 : 165,
-        maxY: vh - 14,
+        maxY: Math.max(180, vh - 16),
       };
     };
 
@@ -121,14 +119,15 @@ export default function CursorAvatarBuddy() {
 
     const computeDepthScale = (y: number) => {
       const b = getBounds();
-      const span = Math.max(200, b.maxY - b.minY);
+      const span = Math.max(180, b.maxY - b.minY);
       const t = Math.max(0, Math.min(1, (y - b.minY) / span));
-      return 0.78 + t * 0.3;
+      return b.isMobile ? 0.85 + t * 0.17 : 0.78 + t * 0.3;
     };
 
     const b0 = getBounds();
-    const startX = b0.minX + 12;
-    const startY = b0.maxY - 6;
+    setIsMobileView(b0.isMobile);
+    const startX = b0.minX + 10;
+    const startY = b0.maxY - 8;
     posRef.current = { x: startX, y: startY };
     targetRef.current = { x: startX, y: startY };
     cursorRef.current = { x: startX + 70, y: startY - 60 };
@@ -142,17 +141,22 @@ export default function CursorAvatarBuddy() {
       cursorRef.current = { x: clientX, y: clientY };
       const offsetX = b.isMobile
         ? clientX > b.vw * 0.65
-          ? -46
-          : 44
+          ? -44
+          : 40
         : clientX > b.vw * 0.75
         ? -72
         : -54;
-      const offsetY = clientY > b.vh - 90 ? 0 : b.isMobile ? 48 : 64;
+      const offsetY = clientY > b.vh - 90 ? 0 : b.isMobile ? 44 : 64;
       targetRef.current = clampTarget(clientX + offsetX, clientY + offsetY);
     };
 
     const handleMouseMove = (e: MouseEvent) => updatePointer(e.clientX, e.clientY);
     const handlePointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") {
+        updatePointer(e.clientX, e.clientY);
+      }
+    };
+    const handlePointerMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") {
         updatePointer(e.clientX, e.clientY);
       }
@@ -164,17 +168,22 @@ export default function CursorAvatarBuddy() {
       if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
     };
     const handleResize = () => {
+      const b = getBounds();
+      setIsMobileView(b.isMobile);
       const clamped = clampTarget(posRef.current.x, posRef.current.y);
       posRef.current = clamped;
       targetRef.current = clampTarget(targetRef.current.x, targetRef.current.y);
       setPos(clamped);
+      setDepthScale(computeDepthScale(clamped.y));
     };
 
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
     window.addEventListener("pointerdown", handlePointerDown, { passive: true });
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
     window.addEventListener("touchstart", handleTouchStart, { passive: true });
     window.addEventListener("touchmove", handleTouchMove, { passive: true });
     window.addEventListener("resize", handleResize);
+    window.visualViewport?.addEventListener("resize", handleResize);
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -266,7 +275,6 @@ export default function CursorAvatarBuddy() {
           setJumpScale(1);
         }
 
-        // Track actual pointer relative to Mini-Prem even after he reaches target
         const lookDx = cursorRef.current.x - posRef.current.x;
         const lookDy = cursorRef.current.y - posRef.current.y;
         const normX = Math.max(-1, Math.min(1, lookDx / 180));
@@ -298,9 +306,11 @@ export default function CursorAvatarBuddy() {
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("touchstart", handleTouchStart);
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("resize", handleResize);
+      window.visualViewport?.removeEventListener("resize", handleResize);
       cancelAnimationFrame(rafId);
       if (actionTimerRef.current) clearTimeout(actionTimerRef.current);
     };
@@ -313,7 +323,7 @@ export default function CursorAvatarBuddy() {
       <button
         type="button"
         onClick={() => setDismissed(false)}
-        className="fixed bottom-5 left-4 sm:left-5 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-panel border border-violet-500/30 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-lg hover:scale-105 transition-transform cursor-pointer"
+        className="fixed bottom-5 left-4 sm:left-5 z-40 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-panel border border-violet-500/30 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-lg hover:scale-105 transition-transform cursor-pointer"
       >
         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
         3D Mini Prem
@@ -337,18 +347,19 @@ export default function CursorAvatarBuddy() {
     activePoseSrc = "/assets/images/avatar-wave.png";
   }
 
-  const orb1X = Math.cos(orbitAngle) * (isMobileView ? 28 : 44);
+  const orb1X = Math.cos(orbitAngle) * (isMobileView ? 24 : 44);
   const orb1Z = Math.sin(orbitAngle);
-  const orb2X = Math.cos(orbitAngle + Math.PI) * (isMobileView ? 28 : 44);
+  const orb2X = Math.cos(orbitAngle + Math.PI) * (isMobileView ? 24 : 44);
   const orb2Z = Math.sin(orbitAngle + Math.PI);
 
   return (
     <div
+      data-testid="mini-prem-buddy"
       style={{
-        transform: `translate3d(${pos.x - (isMobileView ? 38 : 56)}px, ${pos.y - (isMobileView ? 96 : 134)}px, 0) scale(${depthScale})`,
+        transform: `translate3d(${pos.x - (isMobileView ? 32 : 56)}px, ${pos.y - (isMobileView ? 84 : 134)}px, 0) scale(${depthScale})`,
         transformOrigin: "bottom center",
       }}
-      className="fixed top-0 left-0 z-30 flex flex-col items-center pointer-events-none select-none will-change-transform"
+      className="fixed top-0 left-0 z-40 flex flex-col items-center pointer-events-none select-none will-change-transform"
     >
       {/* Speech Bubble */}
       <AnimatePresence mode="wait">
@@ -359,7 +370,7 @@ export default function CursorAvatarBuddy() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.92 }}
             transition={{ duration: 0.22 }}
-            className="mb-1 px-2.5 py-1 rounded-xl glass-panel border border-violet-500/30 text-[10px] sm:text-[11px] font-bold text-slate-800 dark:text-slate-100 shadow-lg whitespace-nowrap"
+            className="mb-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl glass-panel border border-violet-500/30 text-[9px] sm:text-[11px] font-bold text-slate-800 dark:text-slate-100 shadow-lg whitespace-nowrap"
           >
             {caption}
           </motion.div>
@@ -397,20 +408,20 @@ export default function CursorAvatarBuddy() {
         <span
           aria-hidden="true"
           style={{
-            transform: `translate3d(${orb1X}px, ${56 + Math.sin(orbitAngle * 2) * 10}px, ${orb1Z * 32}px) scale(${0.8 + orb1Z * 0.35})`,
+            transform: `translate3d(${orb1X}px, ${isMobileView ? 40 : 56 + Math.sin(orbitAngle * 2) * 10}px, ${orb1Z * 32}px) scale(${0.8 + orb1Z * 0.35})`,
             zIndex: orb1Z >= 0 ? 25 : 5,
             opacity: 0.55 + orb1Z * 0.35,
           }}
-          className="absolute w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-cyan-400 shadow-[0_0_12px_#22d3ee] pointer-events-none"
+          className="absolute w-1.5 h-1.5 sm:w-2.5 sm:h-2.5 rounded-full bg-cyan-400 shadow-[0_0_12px_#22d3ee] pointer-events-none"
         />
         <span
           aria-hidden="true"
           style={{
-            transform: `translate3d(${orb2X}px, ${70 + Math.cos(orbitAngle * 2) * 10}px, ${orb2Z * 32}px) scale(${0.8 + orb2Z * 0.35})`,
+            transform: `translate3d(${orb2X}px, ${isMobileView ? 52 : 70 + Math.cos(orbitAngle * 2) * 10}px, ${orb2Z * 32}px) scale(${0.8 + orb2Z * 0.35})`,
             zIndex: orb2Z >= 0 ? 25 : 5,
             opacity: 0.55 + orb2Z * 0.35,
           }}
-          className="absolute w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-violet-500 shadow-[0_0_12px_#8b5cf6] pointer-events-none"
+          className="absolute w-1.5 h-1.5 sm:w-2.5 sm:h-2.5 rounded-full bg-violet-500 shadow-[0_0_12px_#8b5cf6] pointer-events-none"
         />
 
         {/* Floating Hologram Code Badge */}
@@ -422,7 +433,7 @@ export default function CursorAvatarBuddy() {
               exit={{ opacity: 0, scale: 0.7 }}
               transition={{ duration: 0.45 }}
               style={{ transform: "translateZ(36px)" }}
-              className="absolute -right-7 sm:-right-10 top-8 z-30 px-2 py-0.5 rounded-lg bg-slate-950/90 border border-cyan-400/60 text-[8px] sm:text-[9px] font-mono font-bold text-cyan-300 shadow-lg shadow-cyan-500/25"
+              className="absolute -right-6 sm:-right-10 top-6 sm:top-8 z-30 px-1.5 sm:px-2 py-0.5 rounded-lg bg-slate-950/90 border border-cyan-400/60 text-[8px] sm:text-[9px] font-mono font-bold text-cyan-300 shadow-lg shadow-cyan-500/25"
             >
               &lt;LWC /&gt;
             </motion.div>
@@ -509,10 +520,10 @@ export default function CursorAvatarBuddy() {
         <div className="relative flex items-center justify-center -mt-2 pointer-events-none">
           <div
             style={{ transform: `rotateX(74deg) rotateZ(${orbitAngle * 35}deg)` }}
-            className="w-12 h-12 sm:w-20 sm:h-20 md:w-22 md:h-22 rounded-full border-2 border-dashed border-cyan-400/50 shadow-[0_0_18px_rgba(34,211,238,0.3)] -my-5 sm:-my-8 md:-my-9"
+            className="w-11 h-11 sm:w-20 sm:h-20 md:w-22 md:h-22 rounded-full border-2 border-dashed border-cyan-400/50 shadow-[0_0_18px_rgba(34,211,238,0.3)] -my-5 sm:-my-8 md:-my-9"
           />
           <div
-            className={`absolute w-9 sm:w-12 md:w-14 h-2 sm:h-2.5 rounded-full bg-black/50 blur-[3px] transition-all duration-200 ${
+            className={`absolute w-8 sm:w-12 md:w-14 h-2 sm:h-2.5 rounded-full bg-black/50 blur-[3px] transition-all duration-200 ${
               isJumping ? "scale-50 opacity-20" : "scale-100 opacity-45"
             }`}
           />

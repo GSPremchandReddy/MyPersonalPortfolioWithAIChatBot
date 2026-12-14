@@ -30,8 +30,8 @@ Restrictions:
 - Stay in character as Prem.
 - Never make up fake data about my personal life.`;
 
-// Native Promise-based HTTPS Request Helper for complete Node.js compatibility
-function makeHttpsRequest(url, options, postData) {
+// Native Promise-based HTTPS Request Helper with timeout protection
+function makeHttpsRequest(url, options, postData, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
     const req = https.request(url, options, (res) => {
       let data = "";
@@ -53,6 +53,10 @@ function makeHttpsRequest(url, options, postData) {
       });
     });
 
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`Request timed out after ${timeoutMs}ms`));
+    });
+
     req.on("error", (e) => {
       reject(e);
     });
@@ -65,15 +69,13 @@ function makeHttpsRequest(url, options, postData) {
 }
 
 const GEMINI_MODELS = [
-  "gemini-3.8-flash",
-  "gemini-3.5-flash",
-  "gemini-2.5-flash",
   "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-3.8-flash",
 ];
 const OPENROUTER_FREE_MODELS = [
   "openrouter/free",
   "nvidia/nemotron-3.5-lightning:free",
-  "google/gemma-4-31b-it:free",
 ];
 
 async function tryGemini(geminiApiKey, message, history) {
@@ -111,7 +113,8 @@ async function tryGemini(geminiApiKey, message, history) {
         {
           contents: geminiContents,
           systemInstruction: geminiSystemInstruction,
-        }
+        },
+        7500
       );
 
       const data = await response.json();
@@ -160,7 +163,8 @@ async function tryOpenRouter(openrouterApiKey, message, history) {
         {
           model: modelName,
           messages: chatMessages,
-        }
+        },
+        7500
       );
 
       const data = await response.json();

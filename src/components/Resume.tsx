@@ -28,12 +28,12 @@ export default function Resume() {
             </p>
             <div className="flex flex-wrap gap-3">
               <a
-                href="/assets/documents/PremchandReddy-G-Resume-May-2026.docx"
-                download="Siva_Premchand_Reddy_Resume.docx"
+                href="/assets/documents/Siva_Premchand_Reddy_Resume.pdf"
+                download="Siva_Premchand_Reddy_Resume.pdf"
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-full font-heading text-xs font-bold bg-gradient-to-r from-violet-600 to-cyan-500 hover:from-violet-700 hover:to-cyan-600 text-white shadow-lg shadow-violet-500/15 hover:shadow-violet-500/25 transition-all duration-300 focus:outline-none cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                Download DOCX
+                Download PDF
               </a>
             </div>
           </div>

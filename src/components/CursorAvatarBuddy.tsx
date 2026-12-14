@@ -35,7 +35,8 @@ const ACTION_POOL: { type: RandomAction; text: string; duration: number }[] = [
 export default function CursorAvatarBuddy() {
   const [mounted, setMounted] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [pos, setPos] = useState({ x: 64, y: 520 });
+  const [pos, setPos] = useState({ x: 56, y: 520 });
+  const [isMobileView, setIsMobileView] = useState(false);
   const [depthScale, setDepthScale] = useState(1);
   const [facing, setFacing] = useState<1 | -1>(1);
   const [mode, setMode] = useState<LocomotionMode>("idle");
@@ -98,12 +99,14 @@ export default function CursorAvatarBuddy() {
       const vw = window.innerWidth || 375;
       const vh = window.innerHeight || 700;
       const isMobile = vw < 640;
+      setIsMobileView(isMobile);
       return {
         vw,
         vh,
-        minX: isMobile ? 48 : 72,
-        maxX: isMobile ? vw - 76 : vw - 135,
-        minY: isMobile ? 120 : 165,
+        isMobile,
+        minX: isMobile ? 42 : 72,
+        maxX: isMobile ? vw - 52 : vw - 135,
+        minY: isMobile ? 105 : 165,
         maxY: vh - 14,
       };
     };
@@ -137,12 +140,23 @@ export default function CursorAvatarBuddy() {
     const updatePointer = (clientX: number, clientY: number) => {
       const b = getBounds();
       cursorRef.current = { x: clientX, y: clientY };
-      const offsetX = clientX > b.vw * 0.75 ? -72 : -54;
-      const offsetY = clientY > b.vh - 90 ? 0 : 64;
+      const offsetX = b.isMobile
+        ? clientX > b.vw * 0.65
+          ? -46
+          : 44
+        : clientX > b.vw * 0.75
+        ? -72
+        : -54;
+      const offsetY = clientY > b.vh - 90 ? 0 : b.isMobile ? 48 : 64;
       targetRef.current = clampTarget(clientX + offsetX, clientY + offsetY);
     };
 
     const handleMouseMove = (e: MouseEvent) => updatePointer(e.clientX, e.clientY);
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") {
+        updatePointer(e.clientX, e.clientY);
+      }
+    };
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
     };
@@ -157,6 +171,7 @@ export default function CursorAvatarBuddy() {
     };
 
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    window.addEventListener("pointerdown", handlePointerDown, { passive: true });
     window.addEventListener("touchstart", handleTouchStart, { passive: true });
     window.addEventListener("touchmove", handleTouchMove, { passive: true });
     window.addEventListener("resize", handleResize);
@@ -282,6 +297,7 @@ export default function CursorAvatarBuddy() {
 
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("touchstart", handleTouchStart);
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("resize", handleResize);
@@ -321,15 +337,15 @@ export default function CursorAvatarBuddy() {
     activePoseSrc = "/assets/images/avatar-wave.png";
   }
 
-  const orb1X = Math.cos(orbitAngle) * 44;
+  const orb1X = Math.cos(orbitAngle) * (isMobileView ? 28 : 44);
   const orb1Z = Math.sin(orbitAngle);
-  const orb2X = Math.cos(orbitAngle + Math.PI) * 44;
+  const orb2X = Math.cos(orbitAngle + Math.PI) * (isMobileView ? 28 : 44);
   const orb2Z = Math.sin(orbitAngle + Math.PI);
 
   return (
     <div
       style={{
-        transform: `translate3d(${pos.x - 56}px, ${pos.y - 134}px, 0) scale(${depthScale})`,
+        transform: `translate3d(${pos.x - (isMobileView ? 38 : 56)}px, ${pos.y - (isMobileView ? 96 : 134)}px, 0) scale(${depthScale})`,
         transformOrigin: "bottom center",
       }}
       className="fixed top-0 left-0 z-30 flex flex-col items-center pointer-events-none select-none will-change-transform"
@@ -439,51 +455,64 @@ export default function CursorAvatarBuddy() {
             transformStyle: "preserve-3d",
             transform:
               randomAction === "flip"
-                ? `translate3d(0, ${jumpLift}px, 26px) rotateY(${flipAngle}deg) scale(${jumpScale}) scaleX(${isShowingBack ? -1 : 1})`
+                ? `translate3d(0, ${jumpLift}px, 26px) rotateY(${flipAngle}deg) scale(${jumpScale})`
                 : randomAction === "jump"
                 ? `translate3d(0, ${jumpLift}px, 30px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${jumpScale})`
                 : mode !== "idle"
-                ? `translate3d(0, ${strideBob}px, 14px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg) scaleX(${facing})`
+                ? `translate3d(0, ${strideBob}px, 14px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg)`
                 : `translate3d(0, ${Math.sin(orbitAngle) * -3}px, 12px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg)`,
           }}
-          className="relative z-10 w-24 h-28 sm:w-32 sm:h-36 flex items-end justify-center cursor-pointer focus:outline-none"
+          className="relative z-10 w-16 h-20 sm:w-28 sm:h-32 md:w-32 md:h-36 flex items-end justify-center cursor-pointer focus:outline-none"
         >
-          {/* Deep Back Extrusion Slice */}
-          <img
-            src={activePoseSrc}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            style={{ transform: "translateZ(-8px)", filter: "brightness(0.2)" }}
-            className="absolute bottom-0 max-h-28 sm:max-h-36 w-auto object-contain opacity-65 pointer-events-none"
-          />
-          {/* Mid Rim-Light Extrusion Slice */}
-          <img
-            src={activePoseSrc}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            style={{ transform: "translateZ(-4px)", filter: "brightness(0.45) drop-shadow(0 0 6px rgba(34,211,238,0.45))" }}
-            className="absolute bottom-0 max-h-28 sm:max-h-36 w-auto object-contain opacity-80 pointer-events-none"
-          />
-          {/* Main Front Character */}
-          <img
-            src={activePoseSrc}
-            alt="3D Mini Prem Avatar"
-            draggable={false}
-            style={{ transform: "translateZ(6px)" }}
-            className="relative max-h-28 sm:max-h-36 w-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)] pointer-events-none"
-          />
+          <div
+            style={{
+              transformStyle: "preserve-3d",
+              transform:
+                randomAction === "flip"
+                  ? `scaleX(${isShowingBack ? -1 : 1})`
+                  : mode !== "idle"
+                  ? `scaleX(${facing})`
+                  : "scaleX(1)",
+            }}
+            className="relative w-full h-full flex items-end justify-center"
+          >
+            {/* Deep Back Extrusion Slice */}
+            <img
+              src={activePoseSrc}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{ transform: "translateZ(-8px)", filter: "brightness(0.2)" }}
+              className="absolute bottom-0 max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain opacity-65 pointer-events-none"
+            />
+            {/* Mid Rim-Light Extrusion Slice */}
+            <img
+              src={activePoseSrc}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{ transform: "translateZ(-4px)", filter: "brightness(0.45) drop-shadow(0 0 6px rgba(34,211,238,0.45))" }}
+              className="absolute bottom-0 max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain opacity-80 pointer-events-none"
+            />
+            {/* Main Front Character */}
+            <img
+              src={activePoseSrc}
+              alt="3D Mini Prem Avatar"
+              draggable={false}
+              style={{ transform: "translateZ(6px)" }}
+              className="relative max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)] pointer-events-none"
+            />
+          </div>
         </button>
 
         {/* 3D Perspective Floor Pedestal Ring + Ground Shadow */}
         <div className="relative flex items-center justify-center -mt-2 pointer-events-none">
           <div
             style={{ transform: `rotateX(74deg) rotateZ(${orbitAngle * 35}deg)` }}
-            className="w-16 h-16 sm:w-22 sm:h-22 rounded-full border-2 border-dashed border-cyan-400/50 shadow-[0_0_18px_rgba(34,211,238,0.3)] -my-7 sm:-my-9"
+            className="w-12 h-12 sm:w-20 sm:h-20 md:w-22 md:h-22 rounded-full border-2 border-dashed border-cyan-400/50 shadow-[0_0_18px_rgba(34,211,238,0.3)] -my-5 sm:-my-8 md:-my-9"
           />
           <div
-            className={`absolute w-12 sm:w-14 h-2.5 rounded-full bg-black/50 blur-[3px] transition-all duration-200 ${
+            className={`absolute w-9 sm:w-12 md:w-14 h-2 sm:h-2.5 rounded-full bg-black/50 blur-[3px] transition-all duration-200 ${
               isJumping ? "scale-50 opacity-20" : "scale-100 opacity-45"
             }`}
           />

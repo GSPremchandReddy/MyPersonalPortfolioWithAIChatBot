@@ -187,11 +187,17 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
   const [voiceProgress, setVoiceProgress] = useState(0);
   const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const hasBoundaryRef = useRef(false);
+  const voiceResetTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const clearProgressTimer = () => {
     if (progressIntervalRef.current) {
       clearInterval(progressIntervalRef.current);
       progressIntervalRef.current = null;
+    }
+    if (voiceResetTimeoutRef.current) {
+      clearTimeout(voiceResetTimeoutRef.current);
+      voiceResetTimeoutRef.current = null;
     }
   };
 
@@ -300,33 +306,40 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
     }
 
     utterance.onstart = () => {
+      hasBoundaryRef.current = false;
       setIsPlayingVoice(true);
       setVoiceProgress(0);
       clearProgressTimer();
 
-      // Universal timer fallback for mobile Chrome/Safari where onboundary is omitted
-      const estimatedDuration = 28000; // ~28 seconds
+      // Dynamic duration fallback scaled by actual script word count & speech rate
+      // (used smoothly while browser omits word boundary events; caps at 96% until onend)
+      const wordCount = VOICE_SCRIPT.trim().split(/\s+/).length;
+      const estimatedDuration = Math.round((wordCount / 2.25 / utterance.rate) * 1000);
       const startTime = Date.now();
 
       progressIntervalRef.current = setInterval(() => {
+        if (hasBoundaryRef.current) return;
         const elapsed = Date.now() - startTime;
-        const calcProgress = Math.min((elapsed / estimatedDuration) * 100, 98);
+        const calcProgress = Math.min((elapsed / estimatedDuration) * 96, 96);
         setVoiceProgress((prev) => Math.max(prev, calcProgress));
-      }, 100);
+      }, 120);
     };
 
     utterance.onboundary = (event) => {
       if (event.name === "word") {
-        const charPercentage = (event.charIndex / VOICE_SCRIPT.length) * 100;
-        setVoiceProgress((prev) => Math.max(prev, Math.min(charPercentage, 100)));
+        hasBoundaryRef.current = true;
+        const charPercentage = (event.charIndex / VOICE_SCRIPT.length) * 99;
+        setVoiceProgress((prev) => Math.max(prev, Math.min(charPercentage, 99)));
       }
     };
 
     utterance.onend = () => {
       clearProgressTimer();
-      setIsPlayingVoice(false);
       setVoiceProgress(100);
-      setTimeout(() => setVoiceProgress(0), 1000);
+      voiceResetTimeoutRef.current = setTimeout(() => {
+        setIsPlayingVoice(false);
+        setVoiceProgress(0);
+      }, 850);
     };
 
     utterance.onerror = () => {

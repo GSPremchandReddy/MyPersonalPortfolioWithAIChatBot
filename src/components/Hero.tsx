@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { ArrowRight, Download, Send, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, Compass, Download, Sparkles, Zap } from "lucide-react";
 import RecruiterModeModal from "@/components/RecruiterModeModal";
+import { beyondAudio } from "@/components/beyond/ambientAudio";
+import { INTRO_VOICE_OVER } from "@/components/beyond/storyData";
+
+const BeyondTheProfileModal = dynamic(() => import("@/components/BeyondTheProfileModal"), {
+  ssr: false,
+});
 
 const roles = [
   "Salesforce Developer",
@@ -20,6 +27,7 @@ export default function Hero() {
   const [displayedText, setDisplayedText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [isRecruiterModeOpen, setIsRecruiterModeOpen] = useState(false);
+  const [isBeyondOpen, setIsBeyondOpen] = useState(false);
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -146,6 +154,25 @@ export default function Hero() {
             </button>
 
             <button
+              type="button"
+              data-testid="beyond-the-profile-cta"
+              onClick={() => {
+                // Unlock Web Audio & Voice-Over directly inside the user's click gesture
+                beyondAudio.start("intro");
+                beyondAudio.speak(INTRO_VOICE_OVER);
+                setIsBeyondOpen(true);
+              }}
+              className="w-full sm:w-auto px-8 py-4 rounded-full font-heading text-sm font-bold bg-gradient-to-r from-blue-600 via-cyan-600 to-sky-500 hover:from-blue-700 hover:to-cyan-600 text-white shadow-xl shadow-cyan-500/25 hover:shadow-cyan-500/45 hover:scale-105 transition-all duration-300 flex items-center justify-center gap-2.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-400/50 relative overflow-hidden group"
+            >
+              <span className="absolute inset-0 bg-white/20 animate-pulse opacity-0 group-hover:opacity-100 transition-opacity" />
+              <Compass
+                className="w-4 h-4 text-cyan-200 animate-spin"
+                style={{ animationDuration: "10s" }}
+              />
+              <span>Beyond the Profile</span>
+            </button>
+
+            <button
               onClick={() => handleScroll("projects")}
               className="w-full sm:w-auto px-8 py-4 rounded-full font-heading text-sm font-semibold glass-panel border border-slate-300/40 dark:border-white/10 hover:bg-slate-100/50 dark:hover:bg-white/5 text-slate-800 dark:text-slate-200 shadow-md hover:shadow-lg transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-violet-500/50"
             >
@@ -216,6 +243,17 @@ export default function Hero() {
         isOpen={isRecruiterModeOpen}
         onClose={() => setIsRecruiterModeOpen(false)}
       />
+
+      {/* Lazy-Loaded Full-Screen 3D Documentary Journey */}
+      {isBeyondOpen && (
+        <BeyondTheProfileModal
+          isOpen={isBeyondOpen}
+          onClose={() => {
+            beyondAudio.dispose();
+            setIsBeyondOpen(false);
+          }}
+        />
+      )}
     </section>
   );
 }

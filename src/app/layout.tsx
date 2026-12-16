@@ -7,6 +7,14 @@ export const metadata: Metadata = {
   title: "Siva Premchand Reddy G. | Salesforce Developer & Architect",
   description: "Portfolio of Siva Premchand Reddy Goluguri (Prem), a Salesforce Developer specializing in LWC, Apex, Omnistudio, Field Service Lightning, and API integrations.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icon-192.png", sizes: "180x180", type: "image/png" }],
+  },
   keywords: [
     "Salesforce Developer", 
     "Salesforce Administrator", 

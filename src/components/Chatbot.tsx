@@ -129,7 +129,7 @@ export default function Chatbot() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.85, y: 50 }}
             transition={{ type: "spring", stiffness: 350, damping: 28 }}
-            className="w-[calc(100vw-2rem)] sm:w-[380px] h-[380px] max-h-[calc(100dvh-16.5rem)] sm:h-[520px] sm:max-h-[calc(100dvh-12rem)] rounded-3xl glass-panel shadow-2xl border border-slate-200/40 dark:border-white/5 flex flex-col justify-between overflow-hidden mb-3 sm:mb-4"
+            className="w-[calc(100vw-2rem)] sm:w-[375px] h-[410px] max-h-[calc(100dvh-16rem)] sm:h-[450px] sm:max-h-[calc(100dvh-15rem)] rounded-3xl glass-panel shadow-2xl border border-slate-200/40 dark:border-white/5 flex flex-col justify-between overflow-hidden mb-3 sm:mb-4"
           >
             {/* Header section */}
             <div className="p-3 sm:p-4 bg-gradient-to-r from-violet-600/80 to-cyan-500/80 backdrop-blur-md flex justify-between items-center text-white border-b border-white/10">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import confetti from "canvas-confetti";
@@ -98,6 +98,7 @@ export default function CursorAvatarBuddy() {
   const [isSleeping, setIsSleeping] = useState(false);
   const [danceFrame, setDanceFrame] = useState<0 | 1 | 2>(0);
   const [isFlipBack, setIsFlipBack] = useState(false);
+  const [prevPoseSrc, setPrevPoseSrc] = useState<string | null>(null);
 
   // Direct DOM refs for butter-smooth 60fps transforms without React reconciliation lag
   const outerBuddyRef = useRef<HTMLDivElement | null>(null);
@@ -132,6 +133,8 @@ export default function CursorAvatarBuddy() {
   const lastShakeAtRef = useRef(0);
   const justWokeAtRef = useRef(0);
   const orbitAngleRef = useRef(0);
+  const lastPoseRef = useRef<string>("/assets/images/avatar-wave.png");
+  const prevPoseTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const triggerAction = (forced?: (typeof CLICK_ACTION_POOL)[number]) => {
     const pick = forced || CLICK_ACTION_POOL[Math.floor(Math.random() * CLICK_ACTION_POOL.length)];
@@ -224,6 +227,9 @@ export default function CursorAvatarBuddy() {
     POSE_URLS.forEach((src) => {
       const img = new Image();
       img.src = src;
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {});
+      }
     });
   }, []);
 
@@ -730,33 +736,6 @@ export default function CursorAvatarBuddy() {
     };
   }, [mounted, dismissed]);
 
-  if (!mounted) return null;
-
-  if (dismissed) {
-    return (
-      <button
-        type="button"
-        data-avatar-control="true"
-        data-testid="mini-prem-toggle"
-        onClick={() => {
-          isHoveredRef.current = false;
-          setIsHovered(false);
-          setDismissed(false);
-        }}
-        className="fixed bottom-4 left-4 sm:bottom-5 sm:left-5 z-40 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-panel border border-violet-500/30 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-lg hover:scale-105 transition-transform cursor-pointer"
-      >
-        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-        Show 3D Prem
-      </button>
-    );
-  }
-
-  const dismissAvatar = () => {
-    isHoveredRef.current = false;
-    setIsHovered(false);
-    setDismissed(true);
-  };
-
   const isSpinning = randomAction === "flip" || randomAction === "superflip";
   const isJumping =
     randomAction === "jump" ||
@@ -798,6 +777,52 @@ export default function CursorAvatarBuddy() {
   } else if (randomAction === "confused") {
     activePoseSrc = "/assets/images/avatar-confused.png";
   }
+
+  // Keep previous pose solid underneath before paint while incoming pose fades over it (0ms blank frames)
+  useLayoutEffect(() => {
+    if (lastPoseRef.current !== activePoseSrc) {
+      const oldPose = lastPoseRef.current;
+      lastPoseRef.current = activePoseSrc;
+      setPrevPoseSrc(oldPose);
+      if (prevPoseTimerRef.current) clearTimeout(prevPoseTimerRef.current);
+      prevPoseTimerRef.current = setTimeout(() => {
+        setPrevPoseSrc(null);
+      }, 200);
+    }
+  }, [activePoseSrc]);
+
+  useEffect(() => {
+    return () => {
+      if (prevPoseTimerRef.current) clearTimeout(prevPoseTimerRef.current);
+    };
+  }, []);
+
+  if (!mounted) return null;
+
+  if (dismissed) {
+    return (
+      <button
+        type="button"
+        data-avatar-control="true"
+        data-testid="mini-prem-toggle"
+        onClick={() => {
+          isHoveredRef.current = false;
+          setIsHovered(false);
+          setDismissed(false);
+        }}
+        className="fixed bottom-4 left-4 sm:bottom-5 sm:left-5 z-40 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-panel border border-violet-500/30 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-lg hover:scale-105 transition-transform cursor-pointer"
+      >
+        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+        Show 3D Prem
+      </button>
+    );
+  }
+
+  const dismissAvatar = () => {
+    isHoveredRef.current = false;
+    setIsHovered(false);
+    setDismissed(true);
+  };
 
   return (
     <>
@@ -1002,53 +1027,70 @@ export default function CursorAvatarBuddy() {
             style={{ transformStyle: "preserve-3d" }}
             className="relative z-10 w-16 h-20 sm:w-28 sm:h-32 md:w-32 md:h-36 flex items-end justify-center cursor-pointer focus:outline-none will-change-transform"
           >
-            {/* Isolated scaleX wrapper so Framer Motion never clobbers left/right facing */}
+            {/* Isolated scaleX wrapper (instant flip prevents scaleX(0) vanishing mid-turn) */}
             <div
               ref={facingWrapRef}
               data-testid="mini-prem-facing"
               style={{ transformStyle: "preserve-3d", transform: "scaleX(1)" }}
-              className={`relative w-full h-full flex items-end justify-center ${
-                isSpinning ? "" : "transition-transform duration-150 ease-out"
-              }`}
+              className="relative w-full h-full flex items-end justify-center"
             >
-              <AnimatePresence initial={false}>
-                <motion.div
-                  key={activePoseSrc}
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.97 }}
-                  transition={{ duration: isSpinning || mode !== "idle" ? 0.14 : 0.24, ease: "easeOut" }}
-                  style={{ transformStyle: "preserve-3d" }}
-                  className="absolute inset-0 flex items-end justify-center pointer-events-none"
-                >
-                  {/* Deep Back Extrusion Slice */}
-                  <img
-                    src={activePoseSrc}
-                    alt=""
-                    aria-hidden="true"
-                    draggable={false}
-                    style={{ transform: "translateZ(-8px)", filter: "brightness(0.2)" }}
-                    className="absolute bottom-0 max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain opacity-65 pointer-events-none"
-                  />
-                  {/* Mid Rim-Light Extrusion Slice */}
-                  <img
-                    src={activePoseSrc}
-                    alt=""
-                    aria-hidden="true"
-                    draggable={false}
-                    style={{ transform: "translateZ(-4px)", filter: "brightness(0.45) drop-shadow(0 0 6px rgba(34,211,238,0.45))" }}
-                    className="absolute bottom-0 max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain opacity-80 pointer-events-none"
-                  />
-                  {/* Main Front Character */}
-                  <img
-                    src={activePoseSrc}
-                    alt="3D Mini Prem Avatar"
-                    draggable={false}
-                    style={{ transform: "translateZ(6px)" }}
-                    className="relative max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)] pointer-events-none"
-                  />
-                </motion.div>
-              </AnimatePresence>
+              <style>{`@keyframes miniPremFadeIn { from { opacity: 0.2; } to { opacity: 1; } }`}</style>
+              {POSE_URLS.map((src) => {
+                const isActive = src === activePoseSrc;
+                const isPrev = prevPoseSrc === src && src !== activePoseSrc;
+                const showExtrusion = isActive || isPrev;
+                const useFadeIn = isActive && !isSpinning && mode === "idle" && prevPoseSrc !== null;
+                return (
+                  <div
+                    key={src}
+                    style={{
+                      transformStyle: "preserve-3d",
+                      opacity: isActive || isPrev ? 1 : 0,
+                      zIndex: isActive ? 20 : isPrev ? 10 : 0,
+                      animation: useFadeIn ? "miniPremFadeIn 150ms ease-out forwards" : undefined,
+                    }}
+                    className="absolute inset-0 flex items-end justify-center pointer-events-none"
+                  >
+                    {showExtrusion && (
+                      <>
+                        {/* Deep Back Extrusion Slice */}
+                        <img
+                          src={src}
+                          alt=""
+                          aria-hidden="true"
+                          draggable={false}
+                          decoding="sync"
+                          loading="eager"
+                          style={{ transform: "translateZ(-8px)", filter: "brightness(0.2)" }}
+                          className="absolute bottom-0 max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain opacity-65 pointer-events-none"
+                        />
+                        {/* Mid Rim-Light Extrusion Slice */}
+                        <img
+                          src={src}
+                          alt=""
+                          aria-hidden="true"
+                          draggable={false}
+                          decoding="sync"
+                          loading="eager"
+                          style={{ transform: "translateZ(-4px)", filter: "brightness(0.45) drop-shadow(0 0 6px rgba(34,211,238,0.45))" }}
+                          className="absolute bottom-0 max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain opacity-80 pointer-events-none"
+                        />
+                      </>
+                    )}
+                    {/* Persistent Pre-Decoded Front Character Layer */}
+                    <img
+                      src={src}
+                      alt={isActive ? "3D Mini Prem Avatar" : ""}
+                      aria-hidden={!isActive}
+                      draggable={false}
+                      decoding="sync"
+                      loading="eager"
+                      style={{ transform: "translateZ(6px)" }}
+                      className="relative max-h-20 sm:max-h-32 md:max-h-36 w-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)] pointer-events-none"
+                    />
+                  </div>
+                );
+              })}
             </div>
           </button>
 

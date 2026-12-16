@@ -120,7 +120,7 @@ export default function Chatbot() {
   };
 
   return (
-    <div className="fixed bottom-24 right-6 z-40">
+    <div className="fixed bottom-24 right-4 sm:right-6 z-40">
       <AnimatePresence>
         {/* Chat Window Panel */}
         {isOpen && (
@@ -129,10 +129,10 @@ export default function Chatbot() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.85, y: 50 }}
             transition={{ type: "spring", stiffness: 350, damping: 28 }}
-            className="w-[90vw] sm:w-[380px] h-[520px] rounded-3xl glass-panel shadow-2xl border border-slate-200/40 dark:border-white/5 flex flex-col justify-between overflow-hidden mb-4"
+            className="w-[calc(100vw-2rem)] sm:w-[380px] h-[380px] max-h-[calc(100dvh-16.5rem)] sm:h-[520px] sm:max-h-[calc(100dvh-12rem)] rounded-3xl glass-panel shadow-2xl border border-slate-200/40 dark:border-white/5 flex flex-col justify-between overflow-hidden mb-3 sm:mb-4"
           >
             {/* Header section */}
-            <div className="p-4 bg-gradient-to-r from-violet-600/80 to-cyan-500/80 backdrop-blur-md flex justify-between items-center text-white border-b border-white/10">
+            <div className="p-3 sm:p-4 bg-gradient-to-r from-violet-600/80 to-cyan-500/80 backdrop-blur-md flex justify-between items-center text-white border-b border-white/10">
               <div className="flex items-center gap-3">
                 <div className="relative w-10 h-10 rounded-full overflow-hidden border border-white/20 bg-slate-800 flex items-center justify-center">
                   <img

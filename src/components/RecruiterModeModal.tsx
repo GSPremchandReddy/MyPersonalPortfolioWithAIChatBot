@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -21,8 +21,6 @@ import {
   Calendar,
   Cloud,
   Workflow,
-  Cpu,
-  Database,
   ShieldCheck,
   Zap,
   UserCheck,
@@ -190,7 +188,7 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
   const hasBoundaryRef = useRef(false);
   const voiceResetTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const clearProgressTimer = () => {
+  const clearProgressTimer = useCallback(() => {
     if (progressIntervalRef.current) {
       clearInterval(progressIntervalRef.current);
       progressIntervalRef.current = null;
@@ -199,21 +197,31 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
       clearTimeout(voiceResetTimeoutRef.current);
       voiceResetTimeoutRef.current = null;
     }
-  };
+  }, []);
 
   // Stop speech when closing or changing steps
-  const stopVoice = () => {
+  const stopVoice = useCallback(() => {
     clearProgressTimer();
     if (typeof window !== "undefined" && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
     setIsPlayingVoice(false);
     setVoiceProgress(0);
-  };
+  }, [clearProgressTimer]);
+
+  const goToStep = useCallback((step: number) => {
+    stopVoice();
+    setCurrentStep(step);
+  }, [stopVoice]);
 
   useEffect(() => {
-    stopVoice();
-  }, [currentStep, isOpen]);
+    return () => {
+      clearProgressTimer();
+      if (typeof window !== "undefined" && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [currentStep, isOpen, clearProgressTimer]);
 
   // Preload browser voices on mount
   useEffect(() => {
@@ -352,22 +360,29 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
     window.speechSynthesis.speak(utterance);
   };
 
+  // Reset step and stop speech when closing the tour
+  const handleClose = useCallback(() => {
+    stopVoice();
+    setCurrentStep(1);
+    onClose();
+  }, [stopVoice, onClose]);
+
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!isOpen) return;
       if (e.key === "Escape") {
-        onClose();
+        handleClose();
       } else if (e.key === "ArrowRight") {
-        if (currentStep < STEPS.length) setCurrentStep((prev) => prev + 1);
+        if (currentStep < STEPS.length) goToStep(currentStep + 1);
       } else if (e.key === "ArrowLeft") {
-        if (currentStep > 1) setCurrentStep((prev) => prev - 1);
+        if (currentStep > 1) goToStep(currentStep - 1);
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, currentStep, onClose]);
+  }, [isOpen, currentStep, handleClose, goToStep]);
 
   if (!isOpen) return null;
 
@@ -405,10 +420,7 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
 
             {/* Right: Close / Skip Tour button */}
             <button
-              onClick={() => {
-                stopVoice();
-                onClose();
-              }}
+              onClick={handleClose}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700 cursor-pointer focus:outline-none"
             >
               <X className="w-4 h-4" />
@@ -434,7 +446,7 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
               return (
                 <button
                   key={step.id}
-                  onClick={() => setCurrentStep(step.id)}
+                  onClick={() => goToStep(step.id)}
                   className={`flex items-center gap-2 px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
                     isActive
                       ? "text-cyan-400 font-bold bg-slate-800/80 border border-cyan-500/30"
@@ -973,8 +985,7 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
 
                         <button
                           onClick={() => {
-                            stopVoice();
-                            onClose();
+                            handleClose();
                             const el = document.getElementById("contact");
                             if (el) {
                               const y = el.getBoundingClientRect().top + window.scrollY - 80;
@@ -995,36 +1006,36 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
           </div>
 
           {/* Footer Controls */}
-          <div className="flex items-center justify-between px-6 sm:px-8 py-4 border-t border-slate-800 bg-slate-900/80 backdrop-blur-md z-20">
+          <div className="flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-8 py-4 border-t border-slate-800 bg-slate-900/80 backdrop-blur-md z-20">
             {/* Previous Button */}
             <button
               onClick={() => {
-                if (currentStep > 1) setCurrentStep((prev) => prev - 1);
+                if (currentStep > 1) goToStep(currentStep - 1);
               }}
               disabled={currentStep === 1}
-              className={`flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1 sm:gap-1.5 px-3 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                 currentStep === 1
                   ? "bg-slate-800/40 text-slate-600 cursor-not-allowed border border-slate-800"
                   : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
               }`}
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               Previous
             </button>
 
             {/* Step Dots */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {STEPS.map((step) => (
                 <button
                   key={step.id}
-                  onClick={() => setCurrentStep(step.id)}
+                  onClick={() => goToStep(step.id)}
                   aria-label={`Go to step ${step.id}`}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                  className={`h-1.5 sm:h-2 rounded-full transition-all cursor-pointer ${
                     step.id === currentStep
-                      ? "w-6 bg-gradient-to-r from-violet-500 to-cyan-400"
+                      ? "w-4 sm:w-6 bg-gradient-to-r from-violet-500 to-cyan-400"
                       : step.id < currentStep
-                      ? "w-2 bg-violet-600/50 hover:bg-violet-500"
-                      : "w-2 bg-slate-700 hover:bg-slate-600"
+                      ? "w-1.5 sm:w-2 bg-violet-600/50 hover:bg-violet-500"
+                      : "w-1.5 sm:w-2 bg-slate-700 hover:bg-slate-600"
                   }`}
                 />
               ))}
@@ -1033,19 +1044,16 @@ export default function RecruiterModeModal({ isOpen, onClose }: RecruiterModeMod
             {/* Next / Finish Button */}
             {currentStep < STEPS.length ? (
               <button
-                onClick={() => setCurrentStep((prev) => prev + 1)}
-                className="flex items-center gap-1.5 px-6 py-2.5 rounded-full text-xs font-bold bg-gradient-to-r from-violet-600 to-cyan-500 hover:from-violet-500 hover:to-cyan-400 text-white shadow-lg shadow-violet-500/20 cursor-pointer transition-all"
+                onClick={() => goToStep(currentStep + 1)}
+                className="flex items-center gap-1 sm:gap-1.5 px-3.5 sm:px-6 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 bg-gradient-to-r from-violet-600 to-cyan-500 hover:from-violet-500 hover:to-cyan-400 text-white shadow-lg shadow-violet-500/20 cursor-pointer transition-all"
               >
                 Next
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
             ) : (
               <button
-                onClick={() => {
-                  stopVoice();
-                  onClose();
-                }}
-                className="flex items-center gap-1.5 px-6 py-2.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/20 cursor-pointer transition-all"
+                onClick={handleClose}
+                className="flex items-center gap-1 sm:gap-1.5 px-3 sm:px-6 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/20 cursor-pointer transition-all"
               >
                 Finish Tour ✓
               </button>
